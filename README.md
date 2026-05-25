@@ -1,6 +1,6 @@
 # mmagraphics
 
-**Live Demo:**
+**Live Demo:** https://savayi-chelsea.github.io/mmagraphics/
 
 ## Overview
 This project is a vanilla web application demonstrating the core stages of the graphics pipeline using only HTML5 Canvas, CSS, and JavaScript. It simulates a 3D first-person flight through a neon hexagonal tunnel surrounded by a data particle field. 
