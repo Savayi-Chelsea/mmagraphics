@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tunnel Visualizer</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000; /* Deep black space */
+            color: #0f0; /* Literally the most perfect green */
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            border: 2px solid #0f0;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
+            border-radius: 4px;
+            display: block;
+            height: 90vh;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            pointer-events: none;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="info">
+        <h3>NEON TUNNEL</h3>
+    </div>
+
+    <canvas id="tunnelCanvas" width="800" height="600"></canvas>
+
+    <script>
+        const canvas = document.getElementById('tunnelCanvas');
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        const center = { x: width / 2, y: height / 2 };
+
+        // --- Configurable Simulation Parameters ---
+        const tunnelColor = '#00ffcc'; // Cyan neon
+        const particleColor = '#ffffff'; // White particles
+        const numParticles = 100;
+        const numRings = 15;
+        const tunnelSpeed = 0.005; // speed of tunnel movement
+        let time = 0;
+
+
+        // 1. APPLICATION STAGE - DATA STRUCTURES
+    
+        // Defining the abstract state of the objects in 'World Space' coordinates (X, Y, Z depth).
+        // Z increases into the screen and X/Y are centered on (0,0).
+
+        // Object 1: The Tunnel Rings (Geometry that defines the tunnel shape)
+        let rings = [];
+        for (let i = 0; i < numRings; i++) {
+            rings.push({
+                z: i * (1 / numRings) // Depth spacing from 0.0 to 1.0
+            });
+        }
+
+        // Object 2: Data Particles (Points moving past the viewer)
+        let particles = [];
+        for (let i = 0; i < numParticles; i++) {
+            particles.push({
+                x: (Math.random() - 0.5) * 2, // abstract X [-1, 1]
+                y: (Math.random() - 0.5) * 2, // abstract Y [-1, 1]
+                z: Math.random()            // abstract depth [0, 1]
+            });
+        }
+
+
+        // MAIN GRAPHICS LOOP
+        function drawScene() {
+            // Clear buffer
+            ctx.fillStyle = '#000810'; // Dark blue-black for depth
+            ctx.fillRect(0, 0, width, height);
+            
+            time += 0.1;
+
+            
+            // 1. APPLICATION STAGE - STATE UPDATE
+            
+            // Logic: So, I'm making all objects move "closer" by decreasing their depth (Z).
+            // Then recycle objects when they pass the camera (Z < 0).
+
+            // Update Tunnel Rings
+            rings.forEach(ring => {
+                ring.z -= tunnelSpeed; 
+                if (ring.z < 0) {
+                    ring.z = 1; // Send to the back of the tunnel
+                }
+            });
+
+            // Update Data Particles
+            particles.forEach(p => {
+                p.z -= tunnelSpeed * 3; // Particles move faster than rings
+                if (p.z < 0) {
+                    p.x = (Math.random() - 0.5) * 2;
+                    p.y = (Math.random() - 0.5) * 2;
+                    p.z = 1; // Respawn at full depth
+                }
+            });
+
+
+            
+            // 2. GEOMETRY STAGE - PROJECTION & TRANSFORMS
+            
+            // Im taking 3D (X, Y, Z) world points and applying perspective projection 
+            // formulas to convert them into 2D (X, Y) screen coordinates. 
+            // So, the objects get larger and spread out as Z approaches 0.
+
+            // The perspective formula is:
+            // ScreenX = (WorldX / Depth) + ScreenCenterOffset
+            // RadiusScale = 1 / Depth
+
+            
+            //    Process Tunnel Rings 
+            ctx.lineWidth = 2;
+            
+            rings.forEach(ring => {
+                // Determine scale based on depth (Geometric Transform)
+                const scale = 1 / ring.z; 
+                
+                // Converting the world geometry to screen geometry
+                const ringX = center.x; // Static center
+                const ringY = center.y; // Static center
+                const ringRadius = 50 * scale; // Radius gets bigger as Z decreases
+
+                // Calculate fade based on depth (closer = brighter)
+                const opacity = Math.max(0, 1 - ring.z);
+
+                // Now rasterize the new 2D geometry (X, Y, Radius)
+
+                
+                // 3. RASTERIZATION STAGE - RENDER
+                
+                // Convert circles (vector math) to pixels on the screen, applying colors/glows
+
+                ctx.beginPath();
+                // A subtle waving offset to the tunnel walls for extra "cool" points
+                const waveX = Math.sin(time + ring.z * 10) * 10 * (1 - ring.z);
+                
+                // Draw a 6-sided (Hexagonal) tunnel geometry
+                const sides = 6;
+                const angleOffset = Math.PI / sides;
+                for (let i = 0; i <= sides; i++) {
+                    const angle = i * (Math.PI * 2 / sides) + angleOffset;
+                    const x = ringX + Math.cos(angle) * ringRadius + waveX;
+                    const y = ringY + Math.sin(angle) * ringRadius;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                
+                // Neon glow effect using shadow properties
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = tunnelColor;
+                ctx.strokeStyle = `rgba(0, 255, 200, ${opacity})`;
+                ctx.stroke(); // RASTERIZE
+                ctx.shadowBlur = 0; // Reset shadow for next object
+            });
+
+
+            //  Processing the data particles 
+            particles.forEach(p => {
+                
+                // 2. GEOMETRY STAGE (Particles)
+                
+                // Transforming (p.x, p.y, p.z) into screen coordinates
+                const scale = 1 / p.z;
+                
+                // Perspective projection math
+                const pStartX = (p.x * 300) * scale + center.x;
+                const pStartY = (p.y * 300) * scale + center.y;
+
+                // To create the motion blur streaks, calculate where the particle was a fraction of time ago
+                const prevScale = 1 / (p.z + 0.02); 
+                const pEndX = (p.x * 300) * prevScale + center.x;
+                const pEndY = (p.y * 300) * prevScale + center.y;
+
+                const opacity = Math.max(0, 1 - p.z);
+                const size = 1.5 * scale; // Particles get bigger as they approach camera
+
+                
+                // 3. RASTERIZATION STAGE (Particles)
+                
+                // Painting the calculated data points as glowing lines/dots.
+
+                ctx.beginPath();
+                ctx.moveTo(pStartX, pStartY);
+                ctx.lineTo(pEndX, pEndY); // Drawing the motion streak geometry
+                ctx.lineWidth = size;
+                ctx.strokeStyle = `rgba(255, 255, 255, ${opacity * 0.8})`;
+                ctx.stroke(); // RASTERIZE STREAK
+
+                // Drawing the head of the particle
+                ctx.beginPath();
+                ctx.arc(pStartX, pStartY, size * 0.7, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#fff';
+                ctx.fill(); // RASTERIZE DOT
+                ctx.shadowBlur = 0;
+            });
+
+            // Loop the animation
+            requestAnimationFrame(drawScene);
+        }
+
+        // Start the pipeline
+        drawScene();
+    </script>
+</body>
+</html>
